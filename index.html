@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Приключения Алёны - Финал</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            background: linear-gradient(135deg, #1e1e2f 0%, #4e4376 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            color: white;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            border-radius: 15px;
+            overflow: hidden;
+            border: 4px solid #ffd700;
+            width: 95vw;
+            height: 55vw;
+            max-width: 800px;
+            max-height: 450px;
+            background: #2c3e50;
+        }
+
+        canvas {
+            background: #87CEEB; 
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            /* ИСПРАВЛЕНО: Сдвинул блок вправо, чтобы не закрывать здание слева */
+            top: 10px;
+            right: 15px;
+            left: auto;
+            transform: none;
+            pointer-events: none;
+            text-align: right;
+            width: auto;
+            max-width: 60%;
+            z-index: 100;
+        }
+
+        #hint-box {
+            background: rgba(0, 0, 0, 0.85);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 12px;
+            border: 2px solid #ffd700;
+            font-size: 0.9rem;
+            font-weight: bold;
+            margin-bottom: 5px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+        }
+
+        #message-box {
+            background: rgba(0, 0, 0, 0.8);
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: bold;
+            color: #ffd700;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+
+        #restart-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            color: #ffd700;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #restart-screen h1 {
+            font-size: 1.6rem;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px #000;
+            text-align: center;
+        }
+
+        .restart-btn-main {
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            background: #2ecc71;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            box-shadow: 0 8px #27ae60;
+            transition: all 0.2s;
+            touch-action: manipulation;
+        }
+        .restart-btn-main:hover { background: #3add7d; }
+        .restart-btn-main:active {
+            transform: translateY(5px);
+            box-shadow: 0 3px #27ae60;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            width: 95vw;
+            max-width: 800px;
+            justify-content: space-between;
+        }
+
+        button.control-btn {
+            flex: 1;
+            padding: 15px 10px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            box-shadow: 0 6px #cca300;
+            transition: 0.1s;
+            user-select: none;
+            touch-action: manipulation; 
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .move-btn {
+            background: #ffcc00;
+            color: #333;
+        }
+
+        .move-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px #cca300;
+        }
+
+        .action-btn {
+            background: #e74c3c;
+            color: white;
+            box-shadow: 0 6px #c0392b;
+            flex: 1.5;
+        }
+
+        .action-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px #c0392b;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-overlay">
+        <div id="hint-box">Подсказка: Нажми направо - иди</div>
+        <div id="message-box">Сообщение</div>
+    </div>
+
+    <div id="restart-screen">
+        <h1>Игра окончена!<br>Алёна победила! 🎉</h1>
+        <button class="restart-btn-main" onclick="resetGame()">🔄 Начать сначала</button>
+    </div>
+
+    <canvas id="gameCanvas" width="800" height="450"></canvas>
+</div>
+
+<div class="controls">
+    <button class="control-btn move-btn" onmousedown="moveLeft()" onmouseup="stopMove()" ontouchstart="moveLeft(event)" ontouchend="stopMove(event)">⬅️ Влево</button>
+    <button class="control-btn action-btn" onclick="interact()">ДЕЙСТВИЕ</button>
+    <button class="control-btn move-btn" onmousedown="moveRight()" onmouseup="stopMove()" ontouchstart="moveRight(event)" ontouchend="stopMove(event)">Вправо ➡️</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const msgBox = document.getElementById('message-box');
+    const hintBox = document.getElementById('hint-box');
+    const restartScreen = document.getElementById('restart-screen');
+
+    let gameState = 'START'; 
+    let gameActive = true;
+
+    const world = {
+        groundHeight: 380,
+        buildingX: 100, 
+        carX: 600
+    };
+
+    const initialPlayerState = { x: 180, inCar: false };
+    const initialEnemyState = { x: 110, active: true };
+    const initialElektronikState = { x: 900, isAsleep: false, active: false, progress: 0 };
+
+    let player = {
+        ...initialPlayerState,
+        y: 380, width: 40, height: 80, speed: 4, dx: 0,
+        name: "Алёна", hairColor: "#2c1a1a"
+    };
+
+    let enemy = {
+        ...initialEnemyState,
+        y: 380, width: 40, height: 80, speed: 1.8,
+        name: "Артемон_Геюга", inShorts: true
+    };
+
+    let elektronik = {
+        ...initialElektronikState,
+        y: 380, width: 40, height: 80, speed: 2.5,
+        name: "Электроник"
+    };
+
+    function showMessage(text, duration = 3000) {
+        msgBox.innerText = text;
+        msgBox.style.opacity = 1;
+        setTimeout(() => {
+            if (gameState !== 'WON') msgBox.style.opacity = 0;
+        }, duration);
+    }
+
+    function moveLeft(e) { if(e) e.preventDefault(); if(gameActive) player.dx = -player.speed; }
+    function moveRight(e) { if(e) e.preventDefault(); if(gameActive) player.dx = player.speed; }
+    function stopMove(e) { if(e) e.preventDefault(); player.dx = 0; }
+
+    function interact() {
+        if (!gameActive) return;
+        if (elektronik.isAsleep) {
+            let dist = Math.abs(player.x - elektronik.x);
+            if (dist < 60) {
+                elektronik.isAsleep = false;
+                gameState = 'WON';
+                gameActive = false;
+                hintBox.style.display = 'none';
+                msgBox.style.opacity = 0;
+                restartScreen.style.display = 'flex';
+            }
+        }
+    }
+
+    function resetGame() {
+        gameState = 'START';
+        gameActive = true;
+        
+        player.x = initialPlayerState.x;
+        player.inCar = initialPlayerState.inCar;
+        
+        enemy.x = initialEnemyState.x;
+        enemy.active = initialEnemyState.active;
+        
+        elektronik.x = initialElektronikState.x;
+        elektronik.isAsleep = initialElektronikState.isAsleep;
+        elektronik.active = initialElektronikState.active;
+        elektronik.progress = initialElektronikState.progress;
+
+        restartScreen.style.display = 'none';
+        hintBox.style.display = 'block';
+        hintBox.innerText = "Подсказка: Нажми направо - иди";
+        showMessage("Алёна, выходи из Билайна!");
+        
+        update();
+    }
+
+    function update() {
+        if (!gameActive && gameState !== 'WON') return;
+
+        player.x += player.dx;
+
+        if (gameState === 'START' || gameState === 'CHASE') {
+            if (player.x > 200) gameState = 'CHASE';
+            
+            if (gameState === 'CHASE' && enemy.active) {
+                if (enemy.x < player.x - 50) enemy.x += enemy.speed;
+                if (player.x >= world.carX - 20) {
+                    player.inCar = true;
+                    enemy.active = false;
+                    gameState = 'DRIVING';
+                    hintBox.innerText = "Уезжаем от Геюги!";
+                    showMessage("Геюга уволен!");
+                }
+            }
+        }
+
+        if (player.inCar) {
+            player.x += 7;
+            if (player.x > 850) {
+                player.inCar = false;
+                player.x = -50;
+                elektronik.active = true;
+                elektronik.x = 750;
+                gameState = 'ELEKTRONIK_SLEEP';
+                hintBox.innerText = "Найди Электроника!";
+            }
+        }
+
+        if (elektronik.active && !elektronik.isAsleep && gameState === 'ELEKTRONIK_SLEEP') {
+            elektronik.x -= elektronik.speed;
+            elektronik.progress += 1;
+            if (elektronik.progress > 120) {
+                elektronik.isAsleep = true;
+                hintBox.innerText = "Разбуди Электроника (кнопка Действие)";
+                showMessage("Электроник уснул!");
+            }
+        }
+
+        if (player.x < 0) player.x = 0;
+        const rightLimit = gameState === 'DRIVING' ? canvas.width + 100 : canvas.width - player.width;
+        if (player.x > rightLimit) player.x = rightLimit;
+
+        draw();
+        
+        if(gameActive) {
+            requestAnimationFrame(update);
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Фон
+        ctx.fillStyle = "#87CEEB";
+        ctx.fillRect(0, 0, canvas.width, world.groundHeight);
+        ctx.fillStyle = "#55aa55";
+        ctx.fillRect(0, world.groundHeight, canvas.width, 70);
+
+        // Здание Билайн
+        ctx.fillStyle = "#a52a2a";
+        ctx.fillRect(world.buildingX, 100, 200, 280);
+        for(let i=0; i<280; i+=20) {
+            ctx.strokeStyle = "rgba(0,0,0,0.1)";
+            ctx.strokeRect(world.buildingX, 100+i, 200, 20);
+        }
+
+        // ВЫВЕСКА НА КРЫШЕ
+        ctx.save(); 
+        ctx.fillStyle = "#333";
+        ctx.fillRect(world.buildingX + 50, 80, 10, 20);
+        ctx.fillRect(world.buildingX + 140, 80, 10, 20);
+
+        ctx.fillStyle = "#ffcc00"; 
+        ctx.fillRect(world.buildingX + 20, 20, 160, 60); 
+        ctx.strokeStyle = "black";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(world.buildingX + 20, 20, 160, 60); 
+
+        ctx.fillStyle = "black";
+        ctx.font = "bold 32px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("Билайн", world.buildingX + 100, 62);
+        ctx.restore(); 
+
+        // Черный Джип
+        if (gameState === 'CHASE' || gameState === 'START') {
+            drawJeep(world.carX, 320);
+        }
+
+        if (enemy.active) {
+            drawHuman(enemy.x, enemy.y, "#3498db", enemy.name, false, true);
+            if (gameState === 'CHASE') {
+                drawSpeechBubble(enemy.x, enemy.y, "жопа, жопа, жопа");
+            }
+        }
+        if (elektronik.active) drawHuman(elektronik.x, elektronik.y, "#2ecc71", elektronik.name, elektronik.isAsleep, false);
+
+        if (!player.inCar) {
+            drawHuman(player.x, player.y, "#ff69b4", player.name, false, false, true);
+        } else {
+            drawJeep(player.x, 320, true);
+        }
+    }
+
+    function drawSpeechBubble(x, y, text) {
+        const bubbleX = x - 40;
+        const bubbleY = y - 180; 
+        const width = 140;
+        const height = 40;
+        const radius = 10;
+
+        ctx.save();
+        ctx.fillStyle = 'white';
+        ctx.strokeStyle = 'black';
+        ctx.lineWidth = 2;
+
+        ctx.beginPath();
+        ctx.moveTo(bubbleX + radius, bubbleY);
+        ctx.lineTo(bubbleX + width - radius, bubbleY);
+        ctx.quadraticCurveTo(bubbleX + width, bubbleY, bubbleX + width, bubbleY + radius);
+        ctx.lineTo(bubbleX + width, bubbleY + height - radius);
+        ctx.quadraticCurveTo(bubbleX + width, bubbleY + height, bubbleX + width - radius, bubbleY + height);
+        
+        ctx.lineTo(bubbleX + 80, bubbleY + height); 
+        ctx.lineTo(bubbleX + 60, bubbleY + height + 15);
+        ctx.lineTo(bubbleX + 40, bubbleY + height);
+
+        ctx.lineTo(bubbleX + radius, bubbleY + height);
+        ctx.quadraticCurveTo(bubbleX, bubbleY + height, bubbleX, bubbleY + height - radius);
+        ctx.lineTo(bubbleX, bubbleY + radius);
+        ctx.quadraticCurveTo(bubbleX, bubbleY, bubbleX + radius, bubbleY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = 'black';
+        ctx.font = 'bold 14px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText(text, bubbleX + width / 2, bubbleY + 25);
+        ctx.restore();
+    }
+
+    function drawHuman(x, y, clothesColor, name, isAsleep, inShorts, isAlena) {
+        ctx.save();
+        if (isAsleep) {
+            ctx.translate(x + 40, y);
+            ctx.rotate(Math.PI / 2);
+            ctx.fillStyle = "white";
+            ctx.font = "20px Arial";
+            ctx.fillText("Zzz...", -10, -50);
+            x = 0; y = 0;
+        }
+
+        if (inShorts) {
+            ctx.fillStyle = "#ffdbac"; 
+            ctx.fillRect(x + 5, y - 20, 10, 20);
+            ctx.fillRect(x + 25, y - 20, 10, 20);
+            ctx.fillStyle = "#555"; 
+            ctx.fillRect(x + 5, y - 35, 30, 15);
+        } else {
+            ctx.fillStyle = "#333"; 
+            ctx.fillRect(x + 5, y - 40, 12, 40);
+            ctx.fillRect(x + 23, y - 40, 12, 40);
+        }
+
+        ctx.fillStyle = clothesColor;
+        ctx.fillRect(x + 5, y - 70, 30, 35);
+
+        ctx.fillStyle = "#ffdbac";
+        ctx.fillRect(x + 10, y - 90, 20, 20);
+
+        if (isAlena) {
+            ctx.fillStyle = "#2c1a1a";
+            ctx.fillRect(x + 8, y - 92, 24, 10);
+            ctx.fillRect(x + 25, y - 90, 8, 30); 
+        } else {
+            ctx.fillStyle = "#444";
+            ctx.fillRect(x + 10, y - 92, 20, 5);
+        }
+
+        ctx.fillStyle = "black";
+        ctx.font = "bold 14px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(name, x + 20, y - 100);
+        ctx.restore();
+    }
+
+    function drawJeep(x, y, withPlayer) {
+        ctx.fillStyle = "#111"; 
+        ctx.fillRect(x, y + 10, 120, 45); 
+        ctx.fillRect(x + 10, y, 80, 25); 
+        
+        ctx.fillStyle = "#55acee";
+        ctx.fillRect(x + 15, y + 5, 30, 15);
+        ctx.fillRect(x + 50, y + 5, 30, 15);
+
+        ctx.fillStyle = "#000";
+        ctx.beginPath();
+        ctx.arc(x + 25, y + 55, 12, 0, Math.PI*2);
+        ctx.arc(x + 95, y + 55, 12, 0, Math.PI*2);
+        ctx.fill();
+        ctx.fillStyle = "#666";
+        ctx.beginPath();
+        ctx.arc(x + 25, y + 55, 5, 0, Math.PI*2);
+        ctx.arc(x + 95, y + 55, 5, 0, Math.PI*2);
+        ctx.fill();
+
+        if(withPlayer) {
+            ctx.fillStyle = "white";
+            ctx.font = "bold 12px Arial";
+            ctx.fillText("Алёна едет", x + 30, y + 35);
+        }
+    }
+
+    update();
+    hintBox.innerText = "Подсказка: Нажми направо - иди";
+    showMessage("Алёна, выходи из Билайна!");
+</script>
+
+</body>
+</html>
